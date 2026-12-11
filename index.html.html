@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>紓壓小幫手｜每一位照顧者，也值得被好好照顧（多機即時連線版）</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#f7f6f0;--paper:#fffefa;--sage:#8da58b;--sage2:#e6eee3;--ink:#39443d;--muted:#788179;--pink:#f2e3df;--lav:#ece9f4;--line:#e7e8df;--gold:#e8d9b5;--shadow:0 12px 32px #4a5a4510}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-rounded,"Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.65}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0;border-radius:13px;padding:10px 15px;background:var(--sage);color:white;font-weight:650;transition:filter .15s,transform .05s}
+button:hover{filter:brightness(.96)}
+button:active{transform:translateY(1px)}
+button.secondary{background:var(--sage2);color:#4e6650}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button.danger{background:#a45e5e}
+header{background:#fffefaeb;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top{max-width:1240px;margin:auto;padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:15px}
+.brand{display:flex;gap:11px;align-items:center}
+.logo{width:40px;height:40px;border-radius:14px;background:var(--sage2);display:grid;place-items:center;font-size:22px}
+.brand b{display:block;font-size:17px}
+.brand small{color:var(--muted);font-size:12px}
+nav{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+nav button{background:transparent;color:var(--muted);padding:8px 11px;font-weight:600}
+nav button.active,nav button:hover{background:var(--sage2);color:#4c684e}
+.sync-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 11px;border-radius:99px;background:#f0f3ec;color:#4e6650;border:1px solid #dce5d8;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:#67a86e;box-shadow:0 0 0 3px #67a86e33}
+.dot.offline{background:#c58b59;box-shadow:none}
+main{max-width:1240px;margin:24px auto;padding:0 22px 50px}
+.page{display:none}.page.active{display:block}
+.hero{background:linear-gradient(120deg,#e9efe5,#f7ece8);border-radius:25px;padding:28px;display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:22px}
+.hero h1{font-size:clamp(24px,4vw,34px);line-height:1.3;margin:5px 0 10px}
+.hero p{margin:0;color:#68736a}
+.hero .flower{font-size:68px;opacity:.8}
+.eyebrow{color:#758b72;font-size:12px;font-weight:750;letter-spacing:1px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--shadow)}
+.span-8{grid-column:span 8}.span-6{grid-column:span 6}.span-4{grid-column:span 4}.span-12{grid-column:span 12}
+.card h2,.card h3{margin:0 0 8px}
+.muted{color:var(--muted);font-size:14px}
+.stat{font-size:28px;font-weight:750;color:#607c61}
+.pill{display:inline-block;background:var(--sage2);color:#58705a;border-radius:99px;padding:4px 10px;font-size:12px;margin:3px}
+.field{margin:12px 0}
+.field label{display:block;font-weight:650;font-size:14px;margin-bottom:5px}
+.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 13px;background:#fffefa;color:var(--ink);outline-color:var(--sage)}
+textarea{min-height:105px;resize:vertical}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+
+/* ====== 橫向單屏多機匿名交流專屬樣式 ====== */
+body.lock-scroll{overflow:hidden}
+main.community-mode{margin:14px auto;padding:0 22px 14px}
+#community.active{
+ display:flex;
+ flex-direction:column;
+ height:calc(100vh - 96px);
+ min-height:520px;
+}
+.comm-topbar{
+ background:linear-gradient(120deg,#e9efe5,#f7ece8);
+ border-radius:18px;
+ padding:12px 20px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:14px;
+ margin-bottom:14px;
+ flex-shrink:0;
+}
+.comm-topbar h1{font-size:20px;margin:0;line-height:1.3}
+.comm-topbar p{margin:2px 0 0;font-size:13px;color:#68736a}
+.comm-bar-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.online-pill{
+ display:inline-flex;align-items:center;gap:7px;
+ background:#fffefa;border:1px solid #dce5d8;color:#466248;
+ padding:6px 14px;border-radius:99px;font-weight:700;font-size:13.5px;
+ box-shadow:0 4px 12px #4a5a450d;
+}
+.online-pill .pulse{
+ width:9px;height:9px;border-radius:50%;background:#56a85e;
+ animation:pulseRing 1.8s infinite;
+}
+@keyframes pulseRing{
+ 0%{box-shadow:0 0 0 0 rgba(86,168,94,.55)}
+ 70%{box-shadow:0 0 0 7px rgba(86,168,94,0)}
+ 100%{box-shadow:0 0 0 0 rgba(86,168,94,0)}
+}
+.comm-workspace{
+ display:grid;
+ grid-template-columns:400px 1fr;
+ gap:16px;
+ flex:1;
+ min-height:0;
+}
+.comm-compose{
+ display:flex;
+ flex-direction:column;
+ justify-content:space-between;
+ height:100%;
+ padding:16px 18px;
+ overflow-y:auto;
+}
+.comm-compose h2{font-size:17px;margin-bottom:6px}
+.comm-compose .notice{padding:9px 12px;font-size:12px;line-height:1.45;margin-bottom:8px}
+.comm-compose .field{margin:8px 0}
+.comm-compose textarea{min-height:110px;max-height:180px;resize:none}
+.comm-feed{
+ display:flex;
+ flex-direction:column;
+ height:100%;
+ min-height:0;
+ padding:16px 18px;
+}
+.comm-feed-head{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding-bottom:10px;
+ border-bottom:1px solid var(--line);
+ flex-shrink:0;
+}
+.comm-feed-head h2{font-size:17px;margin:0}
+.posts-scroll{
+ flex:1;
+ overflow-y:auto;
+ padding-right:6px;
+ margin-top:8px;
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+ gap:12px;
+ align-content:start;
+}
+.posts-scroll .post{margin:0;display:flex;flex-direction:column;justify-content:space-between}
+.posts-scroll .empty{grid-column:1/-1;padding:40px 20px}
+
+/* 貼文互動與回覆區 */
+.post-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.post-actions button{padding:5px 11px;font-size:12.5px;border-radius:10px}
+.replies-box{
+ margin-top:10px;
+ padding-top:8px;
+ border-top:1px dashed var(--line);
+ display:flex;
+ flex-direction:column;
+ gap:6px;
+}
+.reply-item{
+ background:#f7f8f3;
+ border-radius:10px;
+ padding:7px 10px;
+ font-size:13px;
+ line-height:1.5;
+}
+.reply-item-meta{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:2px}
+.reply-form{display:flex;gap:6px;margin-top:6px}
+.reply-form input{
+ flex:1;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;background:#fffefa;outline-color:var(--sage)
+}
+.reply-form button{padding:6px 12px;font-size:12.5px;border-radius:10px}
+
+.chatbox{background:#f8f8f2;border:1px solid var(--line);border-radius:16px;padding:16px;min-height:220px;max-height:480px;overflow:auto;scroll-behavior:smooth}
+.bubble{max-width:90%;padding:13px 15px;border-radius:16px;margin:10px 0;white-space:pre-wrap;line-height:1.7}
+.bubble.user{background:#e7eee4;margin-left:auto;border-bottom-right-radius:5px}
+.bubble.bot{background:white;border:1px solid var(--line);border-bottom-left-radius:5px}
+.reply-title{font-weight:750;color:#5d765e;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tag-mini{font-size:11px;background:var(--sage2);color:#4e6650;padding:2px 8px;border-radius:99px;font-weight:600}
+.method{background:#f4f1e9;border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14.5px}
+.method b{display:block;margin-bottom:3px;color:#465848}
+.quick-replies{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.quick-replies button{font-size:13px;padding:6px 11px;border-radius:99px;background:#f0f3ec;color:#4f6851;border:1px solid #dce5d8;font-weight:600}
+.quick-replies button:hover{background:var(--sage2)}
+.typing{display:inline-flex;gap:4px;align-items:center;padding:4px 2px}
+.typing span{width:7px;height:7px;border-radius:50%;background:#93a691;animation:blink 1.2s infinite both}
+.typing span:nth-child(2){animation-delay:.2s}
+.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25;transform:scale(.85)}40%{opacity:1;transform:scale(1)}}
+.post{border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0;background:#fff;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.post .meta{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.post p{white-space:pre-wrap;margin:8px 0 10px;font-size:14.5px}
+.toast{position:fixed;bottom:24px;right:24px;background:#4c684e;color:#fff;padding:12px 18px;border-radius:14px;box-shadow:0 10px 25px #00000022;font-size:14px;z-index:50;opacity:0;transform:translateY(12px);pointer-events:none;transition:all .25s}
+.toast.show{opacity:1;transform:translateY(0)}
+.mood{display:flex;gap:8px;flex-wrap:wrap}
+.mood button{background:#f1f0e9;color:var(--ink);border:1px solid var(--line)}
+.mood button.selected{background:var(--sage2);border-color:var(--sage)}
+.bar{height:9px;border-radius:20px;background:#edf0e9;overflow:hidden}
+.bar i{display:block;height:100%;background:#91aa8d}
+.notice{padding:13px 15px;background:#fff7e8;border:1px solid #eee0bf;border-radius:13px;color:#786743;font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:25px}
+.footer{text-align:center;color:var(--muted);font-size:12px;margin-top:30px}
+body.lock-scroll .footer{display:none}
+@media(max-width:860px){
+ body.lock-scroll{overflow:auto}
+ #community.active{height:auto;min-height:0}
+ .comm-workspace{grid-template-columns:1fr;height:auto}
+ .comm-compose,.comm-feed{height:auto}
+ .posts-scroll{max-height:460px}
+}
+@media(max-width:760px){.top{align-items:flex-start;flex-direction:column}.hero{padding:22px}.hero .flower{font-size:48px}.span-8,.span-6,.span-4{grid-column:span 12}main{padding:0 14px 40px}.card{padding:16px}nav{width:100%}nav button{font-size:13px;padding:8px}}
+</style>
+</head>
+<body>
+<header><div class="top">
+ <div class="brand"><div class="logo">🌿</div><div><b>紓壓小幫手</b><small>每一位照顧者，也值得被好好照顧</small></div></div>
+ <nav>
+  <button class="active" data-page="home">首頁</button>
+  <button data-page="support">情緒支持</button>
+  <button data-page="journal">心情紀錄</button>
+  <button data-page="community">多機匿名交流</button>
+  <button data-page="sleep">睡眠追蹤</button>
+  <span class="sync-badge" id="syncStatus" title="跨裝置即時同步狀態"><i class="dot" id="syncDot"></i><span id="syncText">多機連線中…</span></span>
+ </nav>
+</div></header>
+<main id="mainContainer">
+<section id="home" class="page active">
+ <div class="hero"><div><div class="eyebrow">A LITTLE CARE FOR CAREGIVERS</div><h1>今天辛苦了，<br>也別忘了照顧自己。</h1><p>在這裡，你可以安心整理心情、與不同裝置的夥伴匿名互相打氣與回覆。</p><div class="actions"><button onclick="showPage('support')">開始聊聊</button><button class="secondary" onclick="showPage('community')">前往多機交流牆</button></div></div><div class="flower">🌷</div></div>
+ <div class="grid">
+  <div class="card span-4"><div class="muted">最近一次心情紀錄（本機私人）</div><div class="stat" id="homeMood">—</div><div class="muted" id="homeMoodDate">還沒有紀錄</div></div>
+  <div class="card span-4"><div class="muted">最近一次睡眠（本機私人）</div><div class="stat" id="homeSleep">—</div><div class="muted" id="homeSleepDate">還沒有紀錄</div></div>
+  <div class="card span-4"><div class="muted">多機即時交流動態</div><div class="stat" id="homePostCount">0 則</div><div class="muted" id="homeOnline">目前線上 1 位夥伴</div></div>
+  <div class="card span-8"><h2>今天想先照顧哪一部分？</h2><div class="grid">
+   <div class="span-6"><span class="pill">情緒支持</span><h3>把心裡的話說出來</h3><p class="muted">支援連續對答與多情境理解，陪你一步步理清思緒。</p><button class="secondary" onclick="showPage('support')">前往對話</button></div>
+   <div class="span-6"><span class="pill">多機匿名交流</span><h3>與其他裝置的夥伴互相打氣</h3><p class="muted">橫向單屏一覽無遺，跨電腦與手機即時同步貼文、支持與回覆。</p><button class="secondary" onclick="showPage('community')">進入交流牆</button></div>
+  </div></div>
+  <div class="card span-4"><h3>隱私與同步說明</h3><p class="muted">「心情紀錄」與「睡眠追蹤」僅儲存在你自己的瀏覽器，不會跨機外流；「匿名交流」則透過全球即時節點與其他裝置同步互動。</p></div>
+ </div>
+</section>
+
+<section id="support" class="page">
+ <div class="hero"><div><div class="eyebrow">YOU CAN TALK HERE</div><h1>想說什麼，都可以慢慢來。</h1><p>無論是工作委屈、生活煩惱、選擇困難或只是想找人接話，我都會順著你的脈絡陪你聊。</p></div><div class="flower">💚</div></div>
+ <div class="grid">
+  <div class="card span-8"><h2>智能情緒支持</h2><p class="muted">支援連續多輪對話、複合情境辨識與動態小方法（按 Enter 可直接送出，Shift+Enter 換行）。</p>
+   <div class="chatbox" id="chat">
+    <div class="bubble bot">嗨，今天過得怎麼樣？不管是臨床或工作上的委屈、日常生活的卡關，或是單純覺得有點累、想問問看法，都可以直接跟我說。</div>
+   </div>
+   <div class="quick-replies" id="quickReplies">
+    <button onclick="quickSend('我其實也不知道從哪說起，就是覺得好累')">不知道從哪說起，就是好累</button>
+    <button onclick="quickSend('我這樣覺得算正常嗎？')">我這樣覺得算正常嗎？</button>
+    <button onclick="quickSend('你可以幫我整理一下現在該先做什麼嗎？')">幫我整理現在該先做什麼</button>
+   </div>
+   <div class="field"><label for="supportInput">你的心情或想聊的問題</label><textarea id="supportInput" placeholder="例如：今天被家屬兇了一頓，同時又怕自己交班漏掉東西，現在腦袋好亂……"></textarea></div>
+   <div class="actions"><button onclick="sendSupport()">送出訊息</button><button class="ghost" onclick="clearChat()">重新開始對話</button></div>
+  </div>
+  <div class="card span-4"><h3>你可以試著聊聊</h3><div class="actions">
+   <button class="secondary" onclick="sample('今天工作量太大，事情做不完，覺得很疲憊。')">工作量太大</button>
+   <button class="secondary" onclick="sample('家屬對我很不滿意，講話很難聽，我覺得很委屈。')">家屬溝通壓力</button>
+   <button class="secondary" onclick="sample('今天遇到病人離世，雖然知道這是工作的一部分，但心裡還是很難過。')">面對病人離世</button>
+   <button class="secondary" onclick="sample('我很怕自己做錯事，一直反覆想是不是哪裡沒做好。')">害怕出錯</button>
+   <button class="secondary" onclick="sample('最近下班後還是一直想工作的事，晚上也睡不好。')">下班後無法放鬆</button>
+   <button class="secondary" onclick="sample('我覺得自己好像不太適合這份工作，最近一直在懷疑自己。')">自我懷疑與迷茫</button>
+  </div>
+   <div class="notice" style="margin-top:18px">如果你正處於立即危險、無法確保自己或他人安全的情況，請優先聯絡現場主管、可信任的人或緊急服務，不要只依賴這個網站。</div>
+  </div>
+ </div>
+</section>
+
+<section id="journal" class="page">
+ <div class="hero"><div><div class="eyebrow">PRIVATE JOURNAL</div><h1>給情緒一個可以停靠的地方。</h1><p>這裡的內容僅保存在你目前這台裝置的瀏覽器中，不會同步到其他裝置。</p></div><div class="flower">📖</div></div>
+ <div class="grid"><div class="card span-6"><h2>記錄今天的心情</h2>
+  <div class="field"><label>現在的心情</label><div class="mood" id="moodChoices"><button data-mood="平靜">😌 平靜</button><button data-mood="開心">😊 開心</button><button data-mood="疲憊">😮‍💨 疲憊</button><button data-mood="焦慮">😟 焦慮</button><button data-mood="委屈">🥺 委屈</button><button data-mood="低落">🌧️ 低落</button><button data-mood="生氣">😠 生氣</button></div></div>
+  <div class="field"><label for="stress">壓力程度（0–10）</label><input id="stress" type="range" min="0" max="10" value="5" oninput="stressVal.textContent=this.value"><b id="stressVal">5</b>/10</div>
+  <div class="field"><label for="journalText">今天發生了什麼？</label><textarea id="journalText" placeholder="可以寫下事件、感受，或只是幾個關鍵字……"></textarea></div><button onclick="saveJournal()">儲存私人紀錄</button>
+ </div><div class="card span-6"><h2>我的心情紀錄</h2><div id="journalList"><div class="empty">目前還沒有紀錄。</div></div></div></div>
+</section>
+
+<!-- 橫向單屏多機匿名交流頁面 -->
+<section id="community" class="page">
+ <div class="comm-topbar">
+  <div>
+   <h1>🤍 多機匿名交流牆 · 有些辛苦，彼此懂得</h1>
+   <p>左右並排即時同步：左側輸入一次看清，右側即時顯示所有裝置的夥伴貼文與互相回覆。</p>
+  </div>
+  <div class="comm-bar-right">
+   <span class="online-pill" title="即時統計目前開啟此網頁的連線裝置人數"><i class="pulse"></i><span id="roomInfo">在線夥伴：1 人</span></span>
+   <button class="secondary" onclick="sendHug()">🫂 送出全場暖心拍拍</button>
+  </div>
+ </div>
+ <div class="comm-workspace">
+  <div class="card comm-compose">
+   <div>
+    <h2>匿名分享</h2>
+    <div class="notice">發文前請移除病人姓名、病歷號、床號、醫院／單位、同事姓名及其他可辨識資訊。</div>
+    <div class="field">
+     <label for="nickInput">匿名代稱（選填，發文與回覆皆會使用此名稱）</label>
+     <input id="nickInput" placeholder="例如：小夜班護理師、實習生、照顧者">
+    </div>
+    <div class="field">
+     <label for="postText">想分享的內容（Ctrl + Enter 快速發布）</label>
+     <textarea id="postText" placeholder="在這裡寫下你想說的話，不用往下滑就能一次看清所有內容，送出後其他連線裝置會立刻看到……"></textarea>
+    </div>
+   </div>
+   <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+    <button style="flex:1" onclick="addPost()">即時匿名發布</button>
+    <button class="ghost" onclick="$('postText').value=''" title="清空輸入框">清空</button>
+   </div>
+  </div>
+  <div class="card comm-feed">
+   <div class="comm-feed-head">
+    <div>
+     <h2>即時匿名交流牆 <span class="pill" id="wallCountBadge">0 則分享</span></h2>
+    </div>
+    <button class="ghost" style="padding:5px 10px;font-size:12px" onclick="requestHistorySync()">🔄 同步最新動態</button>
+   </div>
+   <div class="posts-scroll" id="posts"></div>
+  </div>
+ </div>
+</section>
+
+<section id="sleep" class="page">
+ <div class="hero"><div><div class="eyebrow">REST MATTERS</div><h1>睡得如何，也值得被留意。</h1><p>用簡單的方式記錄睡眠，不用追求完美數字（僅儲存在本機）。</p></div><div class="flower">🌙</div></div>
+ <div class="grid"><div class="card span-6"><h2>新增睡眠紀錄</h2>
+  <div class="field"><label for="sleepDate">日期（起床日）</label><input id="sleepDate" type="date"></div>
+  <div class="field"><label for="bed">入睡時間</label><input id="bed" type="time" value="23:30"></div>
+  <div class="field"><label for="wake">起床時間</label><input id="wake" type="time" value="07:00"></div>
+  <div class="field"><label for="awaken">夜間醒來次數</label><input id="awaken" type="number" min="0" max="20" value="0"></div>
+  <div class="field"><label for="quality">主觀睡眠品質</label><select id="quality"><option value="5">很好</option><option value="4">還不錯</option><option value="3" selected>普通</option><option value="2">不太好</option><option value="1">很差</option></select></div>
+  <button onclick="saveSleep()">儲存睡眠紀錄</button>
+ </div><div class="card span-6"><h2>睡眠紀錄趨勢</h2><div id="sleepSummary" class="muted">尚無睡眠紀錄。</div><div id="sleepChart" style="margin-top:18px"></div></div><div class="card span-12"><h3>睡眠照顧小建議</h3><p class="muted">若輪班，可先找出自己較穩定的休息時段，睡前降低光線與刺激，並盡量讓睡眠環境安靜、舒適。若睡眠問題持續、明顯影響白天功能，建議向醫療專業人員諮詢。睡眠紀錄僅供自我觀察，不是診斷。</p></div></div>
+</section>
+<div class="footer">紓壓小幫手｜多機即時互動版 · 私人紀錄留存本機 · 匿名交流跨裝置同步</div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const read=(k)=>{try{return JSON.parse(localStorage.getItem('sh_'+k)||'[]')}catch(e){return[]}};
+const write=(k,v)=>localStorage.setItem('sh_'+k,JSON.stringify(v));
+let selectedMood='';
+
+// 每開啟一個分頁或裝置都會產生唯一識別碼
+const DEVICE_ID = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+
+function showToast(msg){
+ const t = $('toast');
+ t.textContent = msg;
+ t.classList.add('show');
+ clearTimeout(window._toastTimer);
+ window._toastTimer = setTimeout(() => t.classList.remove('show'), 3400);
+}
+
+function showPage(id){
+ document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));
+ const isComm = (id === 'community');
+ document.body.classList.toggle('lock-scroll', isComm);
+ $('mainContainer').classList.toggle('community-mode', isComm);
+ window.scrollTo({top:0,behavior:'smooth'});
+ if(id==='journal')renderJournals();
+ if(id==='community'){
+  renderPosts();
+  broadcastPresence('online');
+ }
+ if(id==='sleep')renderSleep();
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+document.querySelectorAll('#moodChoices button').forEach(b=>b.addEventListener('click',()=>{
+ selectedMood=b.dataset.mood;
+ document.querySelectorAll('#moodChoices button').forEach(x=>x.classList.toggle('selected',x===b));
+}));
+
+/* ====== 本機私人心情紀錄 ====== */
+function saveJournal(){
+ if(!selectedMood){alert('請先選擇現在的心情。');return}
+ let a=read('journals');
+ a.unshift({mood:selectedMood,stress:+$('stress').value,text:$('journalText').value.trim(),date:new Date().toLocaleString('zh-TW')});
+ write('journals',a);
+ $('journalText').value='';
+ renderJournals();
+ updateHome();
+ showToast('✅ 私人心情紀錄已儲存於本機');
+}
+function renderJournals(){
+ let a=read('journals');
+ $('journalList').innerHTML=a.length?a.map(x=>`<div class="post"><div class="meta"><span>${esc(x.date)}</span><span>壓力 ${x.stress}/10</span></div><b>${esc(x.mood)}</b><p>${esc(x.text||'（沒有文字內容）')}</p></div>`).join(''):'<div class="empty">目前還沒有紀錄。</div>';
+}
+
+/* ====== 真實跨裝置即時連線引擎（MQTT over WebSocket + 遺囑離線偵測 + 雙向歷史同步） ====== */
+const ROOM_TOPIC_BASE = 'caregiver_helper_tw_2026/global_wall';
+const TOPIC_POSTS     = ROOM_TOPIC_BASE + '/posts';
+const TOPIC_EVENTS    = ROOM_TOPIC_BASE + '/events';
+const TOPIC_PRESENCE  = ROOM_TOPIC_BASE + '/presence/' + DEVICE_ID;
+const TOPIC_PRES_WILD = ROOM_TOPIC_BASE + '/presence/+';
+
+const ONLINE_TTL = 15000; // 15 秒內有在線訊號即計入在線人數
+let sharedPostsMap = {};  // postId -> { id, nick, text, date, ts, authorId, likes, replies: [] }
+let onlinePeers = {};     // deviceId -> lastSeenTimestamp
+let mqttClient = null;
+let bc = null;
+let openReplyPostId = null;
+
+function initMultiDeviceSync(){
+ onlinePeers[DEVICE_ID] = Date.now();
+ const cached = read('wall_posts_v4');
+ cached.forEach(p => {
+  if(p && p.id){
+   p.replies = Array.isArray(p.replies) ? p.replies : [];
+   sharedPostsMap[p.id] = p;
+  }
+ });
+ renderPosts();
+ updateOnlineCount();
+
+ if('BroadcastChannel' in window){
+  bc = new BroadcastChannel('caregiver_wall_bc_v4');
+  bc.onmessage = (e) => {
+   if(e.data) handleIncomingEvent(e.data, true);
+  };
+ }
+
+ connectMqttBroker([
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt'
+ ], 0);
+}
+
+function connectMqttBroker(brokers, idx){
+ if(typeof mqtt === 'undefined' || idx >= brokers.length){
+  $('syncDot').classList.add('offline');
+  $('syncText').textContent = '離線本機模式';
+  return;
+ }
+
+ const brokerUrl = brokers[idx];
+ $('syncDot').classList.add('offline');
+ $('syncText').textContent = '連線至多機網路…';
+
+ const client = mqtt.connect(brokerUrl, {
+  clientId: 'cg_' + DEVICE_ID,
+  clean: true,
+  keepalive: 10,
+  connectTimeout: 7000,
+  reconnectPeriod: 3000,
+  will: {
+   topic: TOPIC_PRESENCE,
+   payload: JSON.stringify({ status: 'offline', peerId: DEVICE_ID, ts: Date.now() }),
+   qos: 1,
+   retain: true
+  }
+ });
+
+ let connectedOnce = false;
+ const fallbackTimer = setTimeout(() => {
+  if(!connectedOnce){
+   try{ client.end(true); }catch(e){}
+   connectMqttBroker(brokers, idx + 1);
+  }
+ }, 7500);
+
+ client.on('connect', () => {
+  connectedOnce = true;
+  clearTimeout(fallbackTimer);
+  mqttClient = client;
+  $('syncDot').classList.remove('offline');
+  $('syncText').textContent = '多機即時連線中';
+
+  client.subscribe([TOPIC_POSTS, TOPIC_EVENTS, TOPIC_PRES_WILD], { qos: 1 }, () => {
+   broadcastPresence('online');
+   requestHistorySync();
+  });
+ });
+
+ client.on('message', (topic, messageBuf) => {
+  try{
+   const data = JSON.parse(messageBuf.toString());
+   if(!data) return;
+
+   if(topic.startsWith(ROOM_TOPIC_BASE + '/presence/')){
+    const pid = data.peerId || topic.split('/').pop();
+    if(!pid) return;
+    if(data.status === 'offline'){
+     if(pid !== DEVICE_ID) delete onlinePeers[pid];
+    } else if(data.status === 'online' && data.ts){
+     if(Date.now() - Number(data.ts) < 30000 || pid === DEVICE_ID){
+      onlinePeers[pid] = Date.now();
+     }
+    }
+    updateOnlineCount();
+    return;
+   }
+
+   handleIncomingEvent(data, false);
+  }catch(err){}
+ });
+
+ client.on('offline', () => {
+  $('syncDot').classList.add('offline');
+  $('syncText').textContent = '重新連線中…';
+ });
+
+ client.on('reconnect', () => {
+  $('syncText').textContent = '重新連線中…';
+ });
+}
+
+function publishPacket(topic, payloadObj, retain = false){
+ const str = JSON.stringify(payloadObj);
+ if(mqttClient && mqttClient.connected){
+  mqttClient.publish(topic, str, { qos: 1, retain });
+ }
+ if(bc){
+  bc.postMessage(payloadObj);
+ }
+}
+
+function broadcastPresence(status = 'online'){
+ const now = Date.now();
+ if(status === 'online'){
+  onlinePeers[DEVICE_ID] = now;
+ } else {
+  delete onlinePeers[DEVICE_ID];
+ }
+ publishPacket(TOPIC_PRESENCE, {
+  status,
+  peerId: DEVICE_ID,
+  ts: now
+ }, true);
+ updateOnlineCount();
+}
+
+function requestHistorySync(){
+ publishPacket(TOPIC_EVENTS, {
+  type: 'sync_request',
+  from: DEVICE_ID,
+  ts: Date.now()
+ }, false);
+}
+
+function handleIncomingEvent(pkt, fromLocalTab){
+ if(!pkt || !pkt.type) return;
+
+ if(pkt.type === 'new_post' && pkt.post){
+  mergePost(pkt.post, pkt.post.authorId !== DEVICE_ID);
+ }
+ else if(pkt.type === 'new_reply' && pkt.postId && pkt.reply){
+  mergeReply(pkt.postId, pkt.reply, pkt.reply.authorId !== DEVICE_ID);
+ }
+ else if(pkt.type === 'like_post' && pkt.postId){
+  if(sharedPostsMap[pkt.postId]){
+   sharedPostsMap[pkt.postId].likes = Math.max(sharedPostsMap[pkt.postId].likes || 0, Number(pkt.likes) || 0);
+   persistWallCache();
+   renderPosts();
+  }
+ }
+ else if(pkt.type === 'sync_request' && pkt.from !== DEVICE_ID){
+  const list = Object.values(sharedPostsMap).slice(0, 40);
+  if(list.length > 0){
+   publishPacket(TOPIC_EVENTS, {
+    type: 'sync_snapshot',
+    to: pkt.from,
+    from: DEVICE_ID,
+    posts: list
+   }, false);
+  }
+ }
+ else if(pkt.type === 'sync_snapshot' && Array.isArray(pkt.posts)){
+  let changed = false;
+  pkt.posts.forEach(p => {
+   if(mergePost(p, false)) changed = true;
+  });
+  if(changed){
+   persistWallCache();
+   renderPosts();
+  }
+ }
+ else if(pkt.type === 'hug' && pkt.from !== DEVICE_ID){
+  showToast(`🫂 來自其他裝置的夥伴（${pkt.nick || '匿名照顧者'}）送出了暖心拍拍！`);
+ }
+}
+
+function mergePost(incoming, notifyUser){
+ if(!incoming || !incoming.id || !incoming.text) return false;
+ const existing = sharedPostsMap[incoming.id];
+ const incomingReplies = Array.isArray(incoming.replies) ? incoming.replies : [];
+
+ if(!existing){
+  sharedPostsMap[incoming.id] = {
+   id: incoming.id,
+   nick: incoming.nick || '匿名照顧者',
+   text: incoming.text,
+   date: incoming.date || '',
+   ts: Number(incoming.ts) || Date.now(),
+   authorId: incoming.authorId || '',
+   likes: Number(incoming.likes) || 0,
+   replies: incomingReplies
+  };
+  persistWallCache();
+  renderPosts();
+  if(notifyUser){
+   showToast(`💬 ${sharedPostsMap[incoming.id].nick} 發布了一則新分享`);
+  }
+  return true;
+ } else {
+  let updated = false;
+  const maxLikes = Math.max(existing.likes || 0, Number(incoming.likes) || 0);
+  if(maxLikes > (existing.likes || 0)){
+   existing.likes = maxLikes;
+   updated = true;
+  }
+  const replyIds = new Set((existing.replies || []).map(r => r.id));
+  incomingReplies.forEach(r => {
+   if(r && r.id && !replyIds.has(r.id)){
+    existing.replies.push(r);
+    replyIds.add(r.id);
+    updated = true;
+   }
+  });
+  if(updated){
+   existing.replies.sort((a,b) => (a.ts||0) - (b.ts||0));
+   persistWallCache();
+   renderPosts();
+  }
+  return updated;
+ }
+}
+
+function mergeReply(postId, reply, notifyUser){
+ const post = sharedPostsMap[postId];
+ if(!post || !reply || !reply.id || !reply.text) return;
+ post.replies = Array.isArray(post.replies) ? post.replies : [];
+ if(post.replies.some(r => r.id === reply.id)) return;
+
+ post.replies.push(reply);
+ post.replies.sort((a,b) => (a.ts||0) - (b.ts||0));
+ persistWallCache();
+ renderPosts();
+ if(notifyUser){
+  showToast(`💌 ${reply.nick || '匿名夥伴'} 回覆了一則貼文`);
+ }
+}
+
+function updateOnlineCount(){
+ const now = Date.now();
+ onlinePeers[DEVICE_ID] = now;
+ let active = 0;
+ for(const [pid, ts] of Object.entries(onlinePeers)){
+  if(pid === DEVICE_ID || (now - ts < ONLINE_TTL)){
+   active++;
+  } else {
+   delete onlinePeers[pid];
+  }
+ }
+ active = Math.max(1, active);
+ $('roomInfo').textContent = `在線夥伴：${active} 人`;
+ $('homeOnline').textContent = `目前線上 ${active} 位夥伴`;
+}
+
+function persistWallCache(){
+ const arr = Object.values(sharedPostsMap).sort((a,b) => (b.ts||0) - (a.ts||0)).slice(0, 60);
+ write('wall_posts_v4', arr);
+ $('homePostCount').textContent = arr.length + ' 則';
+ if($('wallCountBadge')) $('wallCountBadge').textContent = arr.length + ' 則分享';
+}
+
+function addPost(){
+ let t = $('postText').value.trim();
+ if(!t){alert('請先輸入分享內容。');return;}
+ let nick = $('nickInput').value.trim() || '匿名照顧者';
+ let id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+ let postObj = {
+  id,
+  nick,
+  text: t,
+  date: new Date().toLocaleString('zh-TW'),
+  ts: Date.now(),
+  authorId: DEVICE_ID,
+  likes: 0,
+  replies: []
+ };
+
+ sharedPostsMap[id] = postObj;
+ persistWallCache();
+ renderPosts();
+ $('postText').value = '';
+
+ publishPacket(TOPIC_POSTS, { type: 'new_post', post: postObj }, false);
+ showToast('🤍 已發布並即時同步至所有連線裝置');
+}
+
+function toggleReplyBox(postId){
+ openReplyPostId = (openReplyPostId === postId) ? null : postId;
+ renderPosts(Boolean(openReplyPostId));
+}
+
+function sendReply(postId){
+ const inp = $('reply_input_' + postId);
+ if(!inp) return;
+ const text = inp.value.trim();
+ if(!text) return;
+
+ const nick = $('nickInput').value.trim() || '匿名夥伴';
+ const replyObj = {
+  id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+  nick,
+  text,
+  date: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+  ts: Date.now(),
+  authorId: DEVICE_ID
+ };
+
+ inp.value = '';
+ mergeReply(postId, replyObj, false);
+
+ publishPacket(TOPIC_EVENTS, {
+  type: 'new_reply',
+  postId,
+  reply: replyObj
+ }, false);
+ showToast('💌 已送出暖心回覆');
+}
+
+function likePost(id){
+ if(!sharedPostsMap[id]) return;
+ let newLikes = (sharedPostsMap[id].likes || 0) + 1;
+ sharedPostsMap[id].likes = newLikes;
+ persistWallCache();
+ renderPosts();
+
+ publishPacket(TOPIC_EVENTS, {
+  type: 'like_post',
+  postId: id,
+  likes: newLikes
+ }, false);
+}
+
+function sendHug(){
+ const nick = $('nickInput').value.trim() || '匿名照顧者';
+ publishPacket(TOPIC_EVENTS, {
+  type: 'hug',
+  from: DEVICE_ID,
+  nick,
+  ts: Date.now()
+ }, false);
+ showToast('🫂 已向所有連線夥伴送出暖心拍拍！');
+}
+
+function renderPosts(focusReply = false){
+ let draftText = '';
+ let wasReplyFocused = false;
+ let replySelStart = null;
+ let replySelEnd = null;
+ if(openReplyPostId && $('reply_input_' + openReplyPostId)){
+  const prevInp = $('reply_input_' + openReplyPostId);
+  draftText = prevInp.value;
+  if(document.activeElement === prevInp){
+   wasReplyFocused = true;
+   replySelStart = prevInp.selectionStart;
+   replySelEnd = prevInp.selectionEnd;
+  }
+ }
+
+ let list = Object.values(sharedPostsMap).sort((a,b) => (b.ts||0) - (a.ts||0));
+ $('homePostCount').textContent = list.length + ' 則';
+ if($('wallCountBadge')) $('wallCountBadge').textContent = list.length + ' 則分享';
+
+ $('posts').innerHTML = list.length
+  ? list.map(p => {
+   const replies = Array.isArray(p.replies) ? p.replies : [];
+   const isOpen = (openReplyPostId === p.id);
+   const repliesHTML = replies.map(r => `
+    <div class="reply-item">
+     <div class="reply-item-meta"><span>🌱 ${esc(r.nick || '匿名夥伴')}</span><span>${esc(r.date || '')}</span></div>
+     <div>${esc(r.text)}</div>
+    </div>
+   `).join('');
+
+   return `<div class="post">
+    <div>
+     <div class="meta"><span>🌿 ${esc(p.nick || '匿名照顧者')}</span><span>${esc(p.date)}</span></div>
+     <p>${esc(p.text)}</p>
+    </div>
+    <div>
+     <div class="post-actions">
+      <button class="secondary" onclick="likePost('${esc(p.id)}')">♡ 給予支持 ${p.likes||0}</button>
+      <button class="ghost" onclick="toggleReplyBox('${esc(p.id)}')">💬 回覆 ${replies.length ? `(${replies.length})` : ''}</button>
+     </div>
+     ${(replies.length > 0 || isOpen) ? `
+      <div class="replies-box">
+       ${repliesHTML}
+       ${isOpen ? `
+        <div class="reply-form">
+         <input id="reply_input_${esc(p.id)}" placeholder="寫下給對方的鼓勵或回覆（Enter 送出）…" onkeydown="if(event.key==='Enter'){event.preventDefault();sendReply('${esc(p.id)}')}">
+         <button onclick="sendReply('${esc(p.id)}')">送出</button>
+        </div>
+       ` : ''}
+      </div>
+     ` : ''}
+    </div>
+   </div>`;
+  }).join('')
+  : '<div class="empty">目前還沒有分享。成為第一個送出鼓勵的人吧！</div>';
+
+ if(openReplyPostId && $('reply_input_' + openReplyPostId)){
+  const inp = $('reply_input_' + openReplyPostId);
+  inp.value = draftText;
+  if(focusReply || wasReplyFocused){
+   inp.focus();
+   if(replySelStart !== null && replySelEnd !== null){
+    try{ inp.setSelectionRange(replySelStart, replySelEnd); }catch(e){}
+   }
+  }
+ }
+}
+
+// 支援 Ctrl+Enter / Cmd+Enter 快速發文
+$('postText').addEventListener('keydown', e => {
+ if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){
+  e.preventDefault();
+  addPost();
+ }
+});
+
+// 每 5 秒發送在線心跳並刷新精準在線人數
+setInterval(() => {
+ broadcastPresence('online');
+}, 5000);
+
+// 關閉分頁或重新整理時立刻通知其他裝置減少在線人數
+window.addEventListener('beforeunload', () => broadcastPresence('offline'));
+window.addEventListener('pagehide', () => broadcastPresence('offline'));
+document.addEventListener('visibilitychange', () => {
+ if(document.visibilityState === 'visible'){
+  broadcastPresence('online');
+  requestHistorySync();
+ }
+});
+
+/* ====== 智能情緒支持引擎 ====== */
+const chatState = {
+ turns: 0,
+ activeTopics: [],
+ lastTopic: 'general',
+ usedActionIds: [],
+ history: []
+};
+
+const TOPIC_KB = {
+ family: {
+  label: '家屬互動與委屈',
+  patterns: /家屬|家人|病人家屬|態度差|被罵|責罵|大聲|咆哮|投訴|客訴|無理|刁難|不講理|溝通/,
+  empathyHigh: '面對情緒激動甚至言語傷人的家屬，你一邊要維持專業與照護安全，一邊還要吞下委屈，這種「不能回嘴只能硬扛」的無力感真的很讓人心寒。',
+  empathyNormal: '被家屬用不友善的方式對待，真的很容易感到委屈。對方當下的焦慮與遷怒，並不等於你整個人的專業價值。',
+  actions: [
+   { id: 'fam_step_away', match: /現場|大聲|咆哮|剛|氣|難聽|被罵/, text: '如果現在還在班上且照護安全許可，先找個理由離開那個空間 2 分鐘去喝幾口溫水，把身體從「被攻擊的警戒狀態」抽離出來，不用急著在情緒最高點反覆回想對方的字眼。' },
+   { id: 'fam_fact_split', match: /投訴|客訴|主管|看法|同事|誤會/, text: '拿張便條紙畫一條線：左邊只寫「客觀發生的事實與你已盡到的照護」，右邊寫「對方自己的情緒」。這樣交班或向主管說明時，你會站得更穩，也不會把對方的失控背在自己身上。' },
+   { id: 'fam_next_time', match: /下次|怎麼應對|溝通|應付|講理/, text: '下次遇到情緒激動的家屬時，先用一句簡短的「我聽出你現在很擔心（或很著急）」，把球接住後立刻把話題拉回具體照護步驟，或直接請學長姐／護理長陪同說明，不用一個人硬接所有情緒。' },
+   { id: 'fam_off_duty', match: /下班|回家|還在想|安靜|委屈/, text: '既然已經離開現場了，試著做一個「心理換裝」：洗把臉或換掉身上的衣物時，在心裡默念「那是他的焦慮，不是我的錯」，把屬於醫院的衝突留在門外。' }
+  ],
+  question: '當下最讓你難受的，是對方講話太傷人，還是覺得明明已經很盡力卻不被理解？',
+  followUps: ['我想先安靜一下，不想再想那件事', '其實我更在意的是主管或同事的看法', '遇到這種狀況下次該怎麼應對比較好？']
+ },
+ loss: {
+  label: '面對生命逝去與哀傷',
+  patterns: /離世|死亡|過世|往生|急救失敗|走了|宣告|臨終|安寧|CPR|無力感/,
+  empathyHigh: '剛經歷搶救或送走病人，心裡那種空空的、沉重的感覺是很真實的。哪怕理智上知道生老病死是常態，情感上依然會被觸動，這代表你保有對生命的溫度。',
+  empathyNormal: '面對病人離世仍然感到難受，是很自然的人性反應。你不需要強迫自己立刻「專業地抽離」，也不必責怪自己還沒平復。',
+  actions: [
+   { id: 'loss_ground', match: /畫面|一直想|重播|急救|CPR|剛/, text: '如果腦海一直重播剛才的畫面，先讓視線離開床位或紀錄表，看看周圍三樣具體的物品、感受雙腳踩在地板上的重量，幫大腦確認「搶救已經結束，現在是安全的」。' },
+   { id: 'loss_share', match: /說說|聊聊|孤單|沒人懂|同事/, text: '找一位剛才一起經歷、或同樣在臨床待過的夥伴，哪怕只說一句「剛剛那床走掉，我心裡有點悶」，被同溫層聽見本身就能卸掉一半的重量。' },
+   { id: 'loss_guilt', match: /做得更好|自責|如果|早知道|來不及/, text: '面對生命終點時我們常會忍不住問「如果當時……」，試著把這句話換成「在當下的時間與資訊裡，我已經做了能做的處置」，不要用事後視角懲罰當時的自己。' },
+   { id: 'loss_quiet', match: /安靜|轉移|放空|休息/, text: '現在不需要逼自己寫什麼心得或反思，去喝杯熱飲、讓身體安靜坐幾分鐘，允許自己今天下班後只做最輕鬆、不費腦的小事。' }
+  ],
+  question: '你現在比較希望有人陪你聊聊剛剛的感受，還是想先安靜喘口氣、轉移一下注意力？',
+  followUps: ['我想先轉移注意力，不想再回想畫面', '其實我一直在想是不是哪裡還能做得更好', '我需要一點安靜的時間']
+ },
+ error: {
+  label: '擔心出錯與自我要求',
+  patterns: /做錯|出錯|犯錯|害怕.*錯|怕.*錯|疏失|漏掉|忘記|給藥|交班|核對|沒做好|不夠好|責怪自己/,
+  empathyHigh: '腦袋一直反覆重播每個步驟、生怕哪裡有閃失，這種高度緊繃會把人耗乾。你會這麼在意，是因為你把病人安全放在很前面，但反覆空想只會放大恐懼。',
+  empathyNormal: '一直擔心自己會不會做錯，真的很難真正放鬆。謹慎是你的優點，但你不需要一個人背負所有的不確定感。',
+  actions: [
+   { id: 'err_check', match: /某件|給藥|交班|漏|忘|核對|今天/, text: '立刻停止在腦中空想，直接拿出清單或依單位規範核對那一個具體步驟；如果已經下班無法確認，就傳訊請接班同事幫忙看一眼，把「不確定」變成「已確認」。' },
+   { id: 'err_stop_loop', match: /停下來|一直想|反覆|睡前|腦袋/, text: '當大腦又開始第 N 次重播時，在紙上寫下「這件事我已經盡力檢查過了，現在繼續想不會改變任何結果」，然後故意起身去倒水或伸展，打斷反芻迴圈。' },
+   { id: 'err_daily_tension', match: /每天|最近|緊繃|新人|不熟/, text: '替自己建立一個「固定 30 秒隨身小抄核對點」（例如交班前只看最關鍵的三項），把記憶負擔交給紙筆，而不是全靠緊繃的大腦硬撐。' },
+   { id: 'err_ask_senior', match: /不敢問|怕被罵|學姊|同事/, text: '在臨床上「不確定就多問一句」永遠比「硬著頭皮猜」安全得多，開口確認代表你對病人負責，而不是能力差。' }
+  ],
+  question: '你現在擔心的是今天某一件具體的操作或交班，還是最近整體都處在怕出錯的緊繃裡？',
+  followUps: ['是今天某件事讓我一直放不下', '我最近幾乎每天上班都覺得很緊繃', '可以教我怎麼讓腦袋停下來不要一直想嗎？']
+ },
+ work: {
+  label: '工作超載與身心疲憊',
+  patterns: /工作量|忙不過來|事情做不完|太忙|人力|很累|疲憊|喘不過氣|爆炸|崩潰|加班|延遲下班|雜事|鈴聲/,
+  empathyHigh: '聽起來你今天幾乎是一路衝刺、連喝水上廁所的時間都被壓縮。當系統與人力已經超載時，感到快撐不住是身體發出的正常警報，絕不是你能力不夠。',
+  empathyNormal: '事情一件接一件湧上來時，誰都會覺得吃不消。你已經在有限的條件下盡力把該顧的顧好了。',
+  actions: [
+   { id: 'work_triage', match: /做不完|太多|鈴聲|雜事|忙不過來/, text: '現在深吸一口氣，把待辦清單砍成兩半：只挑出「不馬上做會影響安全」的 2 件事先做，其餘雜事全部往後排，不要同時在腦袋裡轉十件事。' },
+   { id: 'work_ask_help', match: /沒人|自己扛|人力|孤立|支援/, text: '不要等到完全撐不住才開口，現在就找組長或旁邊的夥伴說一句：「我現在手上有 A 跟 B 卡住了，C 可以請你幫我盯一下嗎？」具體說出哪一項需要支援，別人更容易接手。' },
+   { id: 'work_body_reset', match: /喘不過氣|爆炸|崩潰|肩頸|累/, text: '花 15 秒就好：雙手用力握拳 3 秒再完全放開、肩膀往下沉，喝兩口水，讓交感神經稍微降溫再繼續下一步。' },
+   { id: 'work_after_shift', match: /下班|延遲|加班|回家/, text: '今天能順利把班交出去就已經很了不起了。回家路上或進門後，給自己 15 分鐘完全不看訊息、不檢討今天哪裡沒做完的「放空緩衝區」。' }
+  ],
+  question: '現在壓得你最喘不過氣的，是手邊事情真的太多，還是覺得孤立無援、沒人能分擔？',
+  followUps: ['主要是人力太少、事情真的做不完', '我覺得沒人可以幫我，什麼都要自己扛', '我現在已經下班了，但整個人還是很緊繃']
+ },
+ colleague: {
+  label: '職場人際與團隊摩擦',
+  patterns: /同事|主管|學姊|學妹|學長|醫師|排擠|霸凌|衝突|不合|態度|酸言酸語|甩鍋|不幫忙/,
+  empathyHigh: '在需要高度合作的環境裡遇到人際摩擦或被冷眼對待，每天上班都像在踩地雷，這種心理內耗有時候比身體累還折磨人。',
+  empathyNormal: '職場上的不友善或溝通落差很消耗心力，你的不舒服是真實且合理的，不需要先檢討自己「是不是太玻璃心」。',
+  actions: [
+   { id: 'col_boundary', match: /酸言酸語|態度|白眼|甩鍋|不友善/, text: '把對方的語氣跟交辦的「工作事實」分開：只接收對病人照護有幫助的資訊，至於對方夾帶的情緒或刺耳語氣，練習在心裡按靜音，不跟它起舞。' },
+   { id: 'col_record', match: /持續|一陣子|排擠|霸凌|每天/, text: '在手機備忘錄記下「日期、時間、在場人、具體發生的事」，只記客觀細節。這份紀錄會給你底氣，如果之後需要跟護理長或正式管道反映，你就不會只剩委屈卻講不出證據。' },
+   { id: 'col_talk_choice', match: /講出來|氣氛|溝通|怎麼說/, text: '如果決定要溝通，挑一個彼此都不忙的空檔，用「我需要確認一下交接方式，這樣我們配合會更順」代替指責對方態度，把焦點放在流程上最不容易擦槍走火。' },
+   { id: 'col_vent', match: /氣|剛發生|受不了/, text: '現在還在氣頭上時先別急著傳訊息或正面理論，找一位單位外的朋友痛快吐個槽，把情緒排掉一半再決定怎麼處理。' }
+  ],
+  question: '這件事是單一突發的摩擦，還是已經在單位裡持續讓你不舒服一陣子了？',
+  followUps: ['已經持續一陣子了，每天上班壓力都好大', '是今天突然發生的事，我現在還很氣', '我不知道該不該講出來，怕氣氛更糟']
+ },
+ sleep: {
+  label: '下班難放鬆與睡眠困擾',
+  patterns: /睡不著|失眠|睡不好|一直想工作|腦袋停不下來|做夢|驚醒|輪班|大夜|小夜|躺著/,
+  empathyHigh: '人明明已經躺在床上了，腦袋卻還在跑白天的畫面跟明天的待辦，越想睡越睡不著，隔天又要面對高強度工作，真的非常折磨。',
+  empathyNormal: '輪班與高壓工作很容易打亂神經系統的「關機鍵」，身體需要一點過渡時間才能從警戒模式切回休息模式。',
+  actions: [
+   { id: 'slp_brain_dump', match: /腦袋|一直轉|停不下來|想工作|待辦/, text: '在床頭放一張紙，把腦子裡一直轉的「明天怕忘記的事」全部寫上去，寫完把紙蓋起來，告訴自己：「已經存檔了，現在不用再靠大腦記。」' },
+   { id: 'slp_dream', match: /做夢|淺眠|驚醒|夢到/, text: '睡前 20 分鐘把房間燈光調到最暗、放下手機，讓身體做 5 次「吸氣 4 秒、吐氣 6 秒」的長吐氣，幫助大腦在入睡前先離開警戒狀態，夢境也會比較不那麼緊繃。' },
+   { id: 'slp_shift', match: /輪班|大夜|小夜|作息/, text: '下大夜班回家路上記得戴墨鏡或帽子遮掉強光，進房間後把窗簾拉嚴實，即使一時睡不著也先閉眼平躺，閉目養神一樣能幫身體恢復體力。' },
+   { id: 'slp_no_force', match: /躺著|越想睡|失眠/, text: '如果躺超過 20 分鐘還是很清醒，先別看時鐘算剩幾小時能睡（越算越焦慮），可以起身坐一下、喝一小口溫水，等有睡意再躺回去。' }
+  ],
+  question: '你比較常遇到的是「躺下去腦袋一直轉停不下來」，還是「睡著後很容易醒或一直夢到工作」？',
+  followUps: ['躺下去腦袋一直轉，完全停不下來', '睡著後很淺眠，一直夢到在上班', '輪班把我的作息全打亂了']
+ },
+ doubt: {
+  label: '自我懷疑與職涯迷茫',
+  patterns: /不適合|想離職|辭職|轉行|懷疑自己|沒用|好爛|笨|撐不下去|意義|迷茫|未來|價值/,
+  empathyHigh: '當你長期處在疲憊與高壓下，大腦很容易把「我現在很累」自動翻譯成「我不夠好、我不適合」。在精力見底的時候做的自我評價，通常都對自己太嚴苛了。',
+  empathyNormal: '會開始懷疑自己或思考未來方向，其實代表你正在認真檢視自己的狀態與需求，這並不是懦弱。',
+  actions: [
+   { id: 'dbt_pause_decision', match: /離職|辭職|轉行|撐不下去|放棄/, text: '給自己設一條溫柔的原則：「不在剛下班或情緒最低谷的當天做重大去留決定。」先把這兩天睡飽、吃頓熱飯，等體力回到 60% 以上再來評估，那時的判斷才會準。' },
+   { id: 'dbt_small_win', match: /沒用|好爛|笨|不夠好|懷疑自己/, text: '試著回想這星期裡「哪怕只有一件」你順利完成、或讓病人／同事覺得有幫到忙的小事。把「我還在學習跟適應」跟「我這個人很糟」分開來看。' },
+   { id: 'dbt_explore', match: /迷茫|未來|意義|想要什麼/, text: '拿張紙寫下兩欄：現在工作裡「最消耗我的是什麼」以及「我還算喜歡或擅長的是什麼」。看清楚是「討厭這份專業」，還是只是「不適合現在這個高壓單位的節奏」。' }
+  ],
+  question: '這種想放棄或懷疑自己的念頭，是最近這幾天才特別強烈，還是已經在心裡盤旋很久了？',
+  followUps: ['其實在心裡盤旋很久了', '主要是最近這幾天發生太多事才這樣想', '我不知道自己真正想要什麼']
+ }
+};
+
+function pickDynamicAction(topicKey, userText){
+ const cfg = TOPIC_KB[topicKey];
+ if(!cfg || !cfg.actions || !cfg.actions.length) return '';
+ let candidates = cfg.actions.filter(a => !chatState.usedActionIds.includes(a.id));
+ if(candidates.length === 0){
+  cfg.actions.forEach(a => {
+   chatState.usedActionIds = chatState.usedActionIds.filter(id => id !== a.id);
+  });
+  candidates = [...cfg.actions];
+ }
+ let chosen = candidates.find(a => a.match.test(userText));
+ if(!chosen) chosen = candidates[chatState.turns % candidates.length];
+ chatState.usedActionIds.push(chosen.id);
+ return chosen.text;
+}
+
+function sendSupport(){
+ let t=$('supportInput').value.trim();
+ if(!t)return;
+ addBubble(t,'user');
+ $('supportInput').value='';
+ $('quickReplies').innerHTML='';
+ showTyping();
+ setTimeout(()=>{
+  removeTyping();
+  let r=generateSmartReply(t);
+  addBubble(r.html,'bot',true);
+  renderQuickReplies(r.followUps);
+ },320);
+}
+
+function sample(t){$('supportInput').value=t;sendSupport();}
+function quickSend(t){$('supportInput').value=t;sendSupport();}
+
+function showTyping(){
+ let d=document.createElement('div');
+ d.className='bubble bot';
+ d.id='typingIndicator';
+ d.innerHTML='<div class="typing"><span></span><span></span><span></span></div>';
+ $('chat').appendChild(d);
+ $('chat').scrollTop=$('chat').scrollHeight;
+}
+function removeTyping(){
+ let el=$('typingIndicator');
+ if(el)el.remove();
+}
+
+function addBubble(text,who,isHTML=false){
+ let d=document.createElement('div');
+ d.className='bubble '+who;
+ if(isHTML)d.innerHTML=text;
+ else d.textContent=text;
+ $('chat').appendChild(d);
+ $('chat').scrollTop=$('chat').scrollHeight;
+}
+
+function renderQuickReplies(list){
+ if(!list||!list.length){$('quickReplies').innerHTML='';return;}
+ $('quickReplies').innerHTML=list.map(q=>`<button onclick="quickSend('${q.replace(/'/g,"\\'")}')">${esc(q)}</button>`).join('');
+}
+
+function clearChat(){
+ chatState.turns=0;
+ chatState.activeTopics=[];
+ chatState.lastTopic='general';
+ chatState.usedActionIds=[];
+ chatState.history=[];
+ $('chat').innerHTML='<div class="bubble bot">我們重新開始。你現在心裡最在意、或最想先聊的一件事是什麼？</div>';
+ renderQuickReplies([
+  '我其實也不知道從哪說起，就是覺得好累',
+  '我這樣覺得算正常嗎？',
+  '你可以幫我整理一下現在該先做什麼嗎？'
+ ]);
+}
+
+function generateSmartReply(input){
+ const raw = input.trim();
+ const s = raw.toLowerCase();
+ chatState.turns++;
+ chatState.history.push(raw);
+
+ if(/想死|自殺|傷害自己|不想活|活下去|結束生命|割腕|跳樓|輕生/.test(s)){
+  return {
+   html: `<div class="reply-title">⚠️ 先確保你現在是安全的</div>謝謝你願意把這麼沉重的念頭說出來，你不需要一個人硬撐。請先移開身邊可能用來傷害自己的物品，盡快找一位可信任的人陪在身邊，並聯絡當地緊急服務或前往急診（台灣緊急情況請撥 <b>119</b>，或安心專線 <b>1925</b>）。這個網站無法提供即時危機照護。<div class="method"><b>我想先確認一件重要的事</b>你現在身邊有可以陪伴你的人嗎？你目前是安全的嗎？</div>`,
+   followUps: ['我現在身邊有人陪，暫時是安全的', '我現在一個人，但我會試著聯絡親友']
+  };
+ }
+
+ const isHighIntensity = /崩潰|快瘋|受不了|撐不住|好想哭|大哭|絕望|氣死|恨死|窒息|超累|非常|極度|每天都/.test(s);
+ const isLowEnergy = /不知道|隨便|算了|沒力氣|不想說|安靜|懶得|說不上來|好累|放空/.test(s) && raw.length <= 24;
+ const isPositiveFeedback = /好一點|謝謝|有幫助|懂了|鬆一口氣|好多了/.test(s) && raw.length <= 25;
+ const isAskingNormal = /正常嗎|合理嗎|會不會很奇怪|是不是我太|我有問題嗎|對嗎/.test(s);
+ const isAskingAdvice = /怎麼辦|該怎麼|教我|建議|幫我整理|先做什麼|如何應對|怎麼調適|如何讓/.test(s);
+ const isGreetingOrSmallTalk = /^(嗨|你好|哈囉|在嗎|有人嗎|測試|hi|hello)[！!？?。.~～]*$/i.test(raw);
+
+ if(isGreetingOrSmallTalk){
+  return {
+   html: `嗨，我在這裡 😊 今天過得還好嗎？你可以直接告訴我發生了什麼事，或者跟我說說你現在的心情是「累、煩、委屈、焦慮」，還是單純想找人隨便聊聊。`,
+   followUps: ['今天工作真的好累，事情做不完', '心裡有點委屈，想找人說說話', '只是覺得心情悶悶的，說不上原因']
+  };
+ }
+
+ if(isPositiveFeedback){
+  return {
+   html: `<div class="reply-title">很高興聽你這麼說 <span class="tag-mini">陪你整理</span></div>能稍微喘口氣、感覺鬆一點點就很棒了。你不用一次把所有煩惱都解決，今天已經很努力照顧好自己了。<div class="method"><b>🌱 當下可以試試看的小方法</b>等一下關掉頁面後，記得去喝杯水或伸展一下肩膀，把這份稍微平靜的感覺留給自己。</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>還有其他卡在心裡的小事想順便聊聊，還是今天先到這裡休息就好？</div>`,
+   followUps: ['今天先到這裡休息，謝謝你', '其實還有一件小事想順便問問']
+  };
+ }
+
+ let matchedKeys = [];
+ for(const [key, cfg] of Object.entries(TOPIC_KB)){
+  if(cfg.patterns.test(s)) matchedKeys.push(key);
+ }
+
+ let isContinuation = false;
+ if(matchedKeys.length === 0 && chatState.lastTopic !== 'general'){
+  matchedKeys = [chatState.lastTopic];
+  isContinuation = true;
+ }
+
+ matchedKeys.forEach(k => {
+  if(!chatState.activeTopics.includes(k)) chatState.activeTopics.push(k);
+ });
+
+ if(isLowEnergy){
+  const topicNote = chatState.lastTopic !== 'general' ? `剛才聊到的「${TOPIC_KB[chatState.lastTopic].label}」確實很耗神，` : '';
+  const lowEnergyMethods = [
+   '現在什麼都不用想，只要把肩膀往下放、吐一口長長的氣，感受背部靠在椅背上的支撐 5 秒鐘就夠了。',
+   '把視線從螢幕移開，看看窗外或房間裡最遠的一個角落，讓眼睛跟大腦一起放空 30 秒，不需要強迫自己想出答案。',
+   '去倒半杯溫水，慢慢喝三口，專心感覺水溫經過喉嚨的感覺，把注意力從思緒拉回身體上。'
+  ];
+  const chosenLow = lowEnergyMethods[chatState.turns % lowEnergyMethods.length];
+  return {
+   html: `<div class="reply-title">沒關係，說不出來也不用勉強 <span class="tag-mini">放慢節奏</span></div>${topicNote}當能量見底的時候，連組織語言都會覺得累。你現在不需要把前因後果講清楚，只要待在這裡喘口氣就好。<div class="method"><b>🌱 當下可以試試看的小方法</b>${chosenLow}</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>你比較想讓我給你一個安靜轉移注意力的小建議，還是先停在這裡休息？</div>`,
+   followUps: ['給我一個轉移注意力的小建議', '我想先停在這裡休息一下', '其實我剛剛想到一件事想說']
+  };
+ }
+
+ if(isAskingNormal && matchedKeys.length === 0){
+  return {
+   html: `<div class="reply-title">回應你的疑問 <span class="tag-mini">自我理解</span></div>在長期需要照顧別人、承受高壓或反覆付出的狀態下，出現疲憊、情緒波動、甚至偶爾想逃避的念頭，都是**非常正常的人類反應**，並不代表你脆弱或不專業。<div class="method"><b>🌱 當下可以試試看的小方法</b>試著把心裡的「我怎麼會這樣」換成「我最近是不是承擔了超過負荷的東西」。當壓力源一直存在時，有情緒反而是身體在提醒你該保護自己了。</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>讓你懷疑「這樣正不正常」的那個具體念頭或反應是什麼呢？</div>`,
+   followUps: ['我覺得自己對人越來越沒耐心', '我常覺得自己做得不夠好', '下班後什麼都不想做，只想躺著']
+  };
+ }
+
+ if(matchedKeys.length > 0){
+  const primaryKey = matchedKeys[0];
+  const secondaryKey = matchedKeys[1] || null;
+  chatState.lastTopic = primaryKey;
+
+  const pCfg = TOPIC_KB[primaryKey];
+  const sCfg = secondaryKey ? TOPIC_KB[secondaryKey] : null;
+
+  let tagsHTML = matchedKeys.map(k => `<span class="tag-mini">${TOPIC_KB[k].label}</span>`).join('');
+  let opening = '';
+
+  if(isContinuation){
+   opening = `謝謝你繼續跟我說這些。順著剛剛聊到的「${pCfg.label}」，我能感受到這件事還卡在你心裡、沒有那麼快散去。`;
+   if(isAskingAdvice){
+    opening += `既然你想找更具體的做法，我們換一個角度來切入：`;
+   } else if(isAskingNormal){
+    opening += `在這樣的情境下有這種感受完全是正常的，你不需要為自己的情緒感到愧疚。`;
+   } else {
+    opening += isHighIntensity ? pCfg.empathyHigh : '你願意把細節再多說一點，本身就是一種整理。';
+   }
+  } else {
+   opening = isHighIntensity ? pCfg.empathyHigh : pCfg.empathyNormal;
+   if(sCfg){
+    opening += `\n\n而且你同時還承受著「${sCfg.label}」的壓力——兩件事疊在一起，難怪會覺得特別沉重。`;
+   }
+  }
+
+  let actionText = pickDynamicAction(primaryKey, s);
+  if(sCfg){
+   const secondaryAction = pickDynamicAction(secondaryKey, s);
+   actionText += `\n\n另外針對「${sCfg.label}」的部分：${secondaryAction}`;
+  }
+
+  let questionText = pCfg.question;
+  if(isContinuation){
+   const followQuestions = [
+    '看到上面這個小步驟，你覺得哪一部分現在比較做得到，還是有哪裡讓你覺得卡卡的？',
+    '說到這裡，你覺得心裡有稍微鬆一點點，還是有哪個畫面最讓你放不下？',
+    '如果現在只能先照顧好自己的一個小需求，你最想先做什麼？'
+   ];
+   questionText = followQuestions[chatState.turns % followQuestions.length];
+  }
+
+  let followUps = isContinuation
+   ? ['這個方法我可以試試看', '還是覺得某個部分很無力', '可以再給我另一個不同角度的建議嗎？']
+   : pCfg.followUps;
+
+  return {
+   html: `<div class="reply-title">我聽見你的感受了 ${tagsHTML}</div>${opening}<div class="method"><b>🌱 當下可以試試看的小方法</b>${actionText}</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>${questionText}</div>`,
+   followUps
+  };
+ }
+
+ if(isAskingAdvice){
+  return {
+   html: `<div class="reply-title">我們一起把問題拆小一點 <span class="tag-mini">思緒整理</span></div>當事情混成一團時，先不用急著找出「最完美的解決方案」，我們只要找出「接下來 10 分鐘能做的一小步」就好。<div class="method"><b>🌱 當下可以試試看的小方法</b>拿張便條紙寫下三行：第一行寫「現在最卡的一件事」，第二行寫「這件事裡我能控制的部分」，第三行寫「5 分鐘內能做完的最小動作」，寫完就只先做第三行。</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>你現在最想解決或最糾結的那件事是什麼？可以直接跟我說說看。</div>`,
+   followUps: ['主要是工作上的事情讓我很煩', '是跟人相處或溝通的問題', '其實是對自己的要求太高了']
+  };
+ }
+
+ const generalMethods = [
+  '如果還沒想好怎麼表達，可以試著用「發生了什麼事 ＋ 我現在的感覺是……」隨意接下去，句子很零碎也完全沒關係。',
+  '先停下來做兩次深呼吸，把注意力從「我應該怎麼辦」拉回到「我現在真實的感受是什麼」，不用急著馬上解決它。',
+  '把腦海裡閃過的三個關鍵字直接打出來就好，我會幫你一起把這些碎片拼起來。'
+ ];
+ const chosenGeneral = generalMethods[chatState.turns % generalMethods.length];
+
+ return {
+  html: `<div class="reply-title">我在聽，你可以慢慢說 <span class="tag-mini">自由傾訴</span></div>謝謝你願意把這些話寫下來。雖然每個人遇到的處境都不一樣，但當一件事讓你特地停下來想說出口時，代表它對你確實有一定的重要性。<div class="method"><b>🌱 當下可以試試看的小方法</b>${chosenGeneral}</div><div class="method"><b>💬 還有什麼事情想跟我分享的嗎？我都可以聽你說</b>這件事是今天剛發生的，還是已經困擾你一段時間了？它最讓你在意的地方是什麼？</div>`,
+  followUps: ['是今天剛發生的事，心情還沒平復', '已經困擾我一段時間了', '我需要一些具體的建議']
+ };
+}
+
+$('supportInput').addEventListener('keydown', e => {
+ if(e.key === 'Enter' && !e.shiftKey){
+  e.preventDefault();
+  sendSupport();
+ }
+});
+
+/* ====== 本機私人睡眠追蹤 ====== */
+function saveSleep(){
+ let date=$('sleepDate').value||new Date().toISOString().slice(0,10),b=$('bed').value,w=$('wake').value;
+ if(!b||!w){alert('請填寫入睡與起床時間。');return}
+ let [bh,bm]=b.split(':').map(Number),[wh,wm]=w.split(':').map(Number),mins=wh*60+wm-(bh*60+bm);
+ if(mins<=0)mins+=1440;
+ let a=read('sleeps');
+ a.unshift({date,hours:+(mins/60).toFixed(1),awaken:+$('awaken').value||0,quality:+$('quality').value});
+ write('sleeps',a);
+ renderSleep();
+ updateHome();
+ showToast('✅ 睡眠紀錄已儲存於本機');
+}
+function renderSleep(){
+ let a=read('sleeps').slice(0,7);
+ if(!a.length){$('sleepSummary').textContent='尚無睡眠紀錄。';$('sleepChart').innerHTML='';return}
+ let avg=a.reduce((s,x)=>s+x.hours,0)/a.length;
+ $('sleepSummary').innerHTML=`最近 ${a.length} 筆平均睡眠 <b>${avg.toFixed(1)} 小時</b>（自我紀錄，非診斷）`;
+ $('sleepChart').innerHTML=a.slice().reverse().map(x=>`<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(x.date)}</span><b>${x.hours} 小時 · 品質 ${x.quality}/5</b></div><div class="bar"><i style="width:${Math.min(100,x.hours/10*100)}%"></i></div></div>`).join('');
+}
+function updateHome(){
+ let j=read('journals')[0],s=read('sleeps')[0];
+ $('homeMood').textContent=j?j.mood:'—';
+ $('homeMoodDate').textContent=j?j.date:'還沒有紀錄';
+ $('homeSleep').textContent=s?s.hours+' 小時':'—';
+ $('homeSleepDate').textContent=s?s.date:'還沒有紀錄';
+}
+function esc(v){
+ return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+$('sleepDate').value=new Date().toISOString().slice(0,10);
+renderJournals();
+renderSleep();
+updateHome();
+initMultiDeviceSync();
+</script>
+</body>
+</html>
